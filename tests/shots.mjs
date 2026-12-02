@@ -1,5 +1,15 @@
 // tests/shots.mjs — captures the 4 submission screenshots at exactly
 // 1280x800 JPEG. Run: node tests/shots.mjs
+// NOTE: the element screenshot of #game comes out 1284x804 (the canvas has
+// a 2px border, 1280+4 x 800+4). After this script, run
+//   python3 tests/crop-shots.py
+// which crops the 2px border off each shot so the files are exactly
+// 1280x800. The page also puts a one-line .hint div under the canvas; in a
+// 1280x800 viewport the wrap (canvas 804 + hint) is taller than the
+// viewport, so the hint's top half bleeds into the canvas element
+// screenshot and comes out cut mid-glyph at the bottom edge. The script
+// hides .hint for capture only (the game itself is untouched); the
+// in-canvas controls hint at the bottom of the HUD stays visible.
 // Output: screenshots/1-cover.jpg, 2-hangar.jpg, 3-contracts.jpg, 4-end.jpg
 import http from 'node:http';
 import fs from 'node:fs';
@@ -40,6 +50,9 @@ page.on('console', (m) => {
 await page.goto(`http://127.0.0.1:${port}/index.html`);
 await page.waitForFunction(() => window.__nova !== undefined, null, { timeout: 10000 });
 const canvas = await page.$('#game');
+// Hide the page-level hint div for capture only (see header note): it
+// bleeds into the canvas element screenshot and renders cut mid-glyph.
+await page.evaluate(() => { document.querySelector('.hint').style.display = 'none'; });
 const snap = (name) => canvas.screenshot({ path: path.join(SHOTS_DIR, name), type: 'jpeg', quality: 88 });
 
 // ---- 1-cover: live combat, storm sweeping in, high heat, combo running ----

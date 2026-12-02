@@ -122,11 +122,27 @@ All sprites are procedural canvas vectors — no external assets, no network.
 - vendor/makefun-game.ts — kit copy, unchanged.
 
 ## Screenshots (1280x800, cover first by name)
-- 1-cover.jpg — mid-combat: storm front sweeping, damage numbers, combo x8,
-  HEAT 82% amber, contracts on HUD. The money shot.
-- 2-hangar.jpg — full HANGAR screen (upgrades + run stats).
-- 3-contracts.jpg — full CONTRACTS + CODEX screen.
-- 4-end.jpg — game over with final score + stats + restart prompt.
+- 1-cover.jpg — title screen over a staged arena: PURE NEXUS, the reactor
+  rule in one sentence, six enemy icon cards, HUD chrome (score top, hull
+  top-left, wave + storm top-right). The money shot.
+- 2-hangar.jpg — full HANGAR screen (upgrades + run stats + reactor
+  readout + contract progress).
+- 3-contracts.jpg — CONTRACTS with progress bars + CODEX as six icon
+  cards + storm-kills-pay-triple demo strip.
+- 4-end.jpg — game over with final score + stats + a death-lesson box
+  naming the fixable mistake + restart prompt.
+
+## What v4 changed (visuals only — the mechanism is untouched)
+Round 3 ranked v3 #428/6372 (57.05%): the diagnosis was the visuals
+layer, not the mechanism. v4 changes rendering, HUD layout and the
+screenshots only: title-screen cover with HUD chrome and icon cards;
+storm-wall label clamped off the WAVE line; boss label raised onto a
+dark pill; warnings as bright pill banners; enemies given faces and
+outlines and the ship drawn 1.7x with a ring; denser nebula + grid
+background; codex as icon cards; hangar and game-over panels filled to
+the bottom; panel screens no longer draw arena entities behind them.
+No reactor, storm, contract, hangar, enemy, scoring or spawn number
+changed.
 
 ## What v2 got wrong (not repeated)
 v2 was "shoot + more enemies + powerups" — a checklist anyone could write,

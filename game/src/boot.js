@@ -48,7 +48,7 @@ state.bossCryT = 0;
 state.stars = [];
 {
   const rng = mulberry32(1337);
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 220; i++) {
     state.stars.push({ x: rng() * ARENA_W, y: rng() * ARENA_H, r: 1 + rng() * 2, tw: 0.5 + rng() * 2, ph: rng() * 6 });
   }
 }

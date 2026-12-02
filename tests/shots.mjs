@@ -55,41 +55,53 @@ const canvas = await page.$('#game');
 await page.evaluate(() => { document.querySelector('.hint').style.display = 'none'; });
 const snap = (name) => canvas.screenshot({ path: path.join(SHOTS_DIR, name), type: 'jpeg', quality: 88 });
 
-// ---- 1-cover: live combat, storm sweeping in, high heat, combo running ----
-await page.evaluate(() => {
-  const n = window.__nova;
-  n.launch();
-  n.setWave(3);
-  n.setHeat(82);
-  n.setCombo(8);
-  n.setScore(18230);
-  n.spawn('drifter', 980, 220);
-  n.spawn('drifter', 1050, 420);
-  n.spawn('dasher', 900, 560);
-  n.spawn('weaver', 1080, 300);
-  n.spawn('sniper', 1120, 620);
-  n.spawn('minelayer', 860, 180);
-  n.spawn('dreadnought', 1020, 430);
-  n.stormNow();
-});
-await page.mouse.move(980, 300);
-await page.mouse.down();
-await page.waitForTimeout(2600);
-await page.mouse.move(1050, 430);
-await page.waitForTimeout(700);
-await page.mouse.up();
-// Re-stage the heat so the cover shows the overcharge state (firing to
-// 100% forces a vent mid-shoot, which drains the bar before the snap).
-await page.evaluate(() => window.__nova.setHeat(82));
-await page.waitForTimeout(250);
-await snap('1-cover.jpg');
-console.log('1-cover done, screen =', await page.evaluate(() => window.__nova.state.screen));
-
-// ---- 2-hangar: wave cleared, three upgrades, run stats ----
+// ---- 1-cover: title screen over a staged arena backdrop ----
+// The menu is the initial screen: no launch. Stage enemies around the
+// title panel, the ship below it, and the storm wall at the right edge so
+// the cover reads as a game, not a poster.
 await page.evaluate(() => {
   const n = window.__nova;
   const s = n.state;
-  s.score = 8450;
+  s.wave = 1;
+  s.bestScore = 48230;
+  n.spawn('drifter', 110, 180);
+  n.spawn('dasher', 1090, 260);
+  n.spawn('weaver', 120, 560);
+  n.spawn('sniper', 1090, 620);
+  n.spawn('minelayer', 330, 90);
+  n.spawn('dreadnought', 1140, 690);
+  n.spawn('drifter', 90, 380);
+  n.spawn('weaver', 1100, 120);
+  s.ship.x = 640;
+  s.ship.y = 705;
+  s.ship.angle = -Math.PI / 2;
+  s.storm.sweeping = true;
+  s.storm.front = 0.94;
+  // A fan of shots below the panel, a few enemy bullets on the margins
+  // and cells in the corners — all where the panel cannot cover them.
+  for (let k = 0; k < 6; k++) {
+    s.bullets.push({ x: 700 + k * 80, y: 700 + (k % 2) * 14, vx: 0, vy: 0, r: 4, dmg: 12, crit: k === 2 });
+  }
+  for (const [ex, ey] of [[150, 300], [1150, 250], [150, 700]]) {
+    s.ebullets.push({ x: ex, y: ey, vx: 0, vy: 0, dmg: 10, r: 5, grazed: false });
+  }
+  for (const [cx, cy] of [[180, 700], [950, 745], [540, 745]]) {
+    s.cells.push({ x: cx, y: cy, vx: 0, vy: 0, value: 10, t: 0 });
+  }
+});
+await page.waitForTimeout(600);
+await snap('1-cover.jpg');
+console.log('1-cover done, screen =', await page.evaluate(() => window.__nova.state.screen));
+
+// ---- 2-hangar: wave cleared, three upgrades, run stats, reactor readout ----
+await page.evaluate(() => {
+  const n = window.__nova;
+  const s = n.state;
+  n.launch();
+  n.setWave(3);
+  n.setScore(8450);
+  n.setHeat(79);
+  n.setEnergy(96);
   s.stats.kills = 12;
   s.stats.shots = 150;
   s.stats.hits = 110;
@@ -97,13 +109,20 @@ await page.evaluate(() => {
   s.bestCombo = 9;
   s.stats.stormKills = 3;
   s.stats.vents = 1;
+  // Storm wall staged at the right edge (launch() resets the storm).
+  s.storm.sweeping = true;
+  s.storm.front = 0.93;
+  // Park the ship in the bottom-right corner so its glow ring does not
+  // show through the middle upgrade card.
+  s.ship.x = 1210;
+  s.ship.y = 720;
   n.openHangar();
 });
 await page.waitForTimeout(400);
 await snap('2-hangar.jpg');
 console.log('2-hangar done');
 
-// ---- 3-contracts: contracts plus the full codex ----
+// ---- 3-contracts: contracts with progress bars plus the codex cards ----
 await page.evaluate(() => {
   const n = window.__nova;
   const s = n.state;
@@ -111,13 +130,20 @@ await page.evaluate(() => {
   for (const t of ['drifter', 'dasher', 'weaver', 'sniper', 'minelayer', 'dreadnought']) {
     n.spawn(t, 200, 200);
   }
+  // Half-filled bars, one contract done, so the bars read at a glance.
+  s.orders.forEach((o, i) => {
+    if (o.kind !== 'wave') {
+      o.progress = i === 0 ? o.target : Math.floor(o.target / 2);
+      if (i === 0) o.done = true;
+    }
+  });
   n.openContracts();
 });
 await page.waitForTimeout(400);
 await snap('3-contracts.jpg');
 console.log('3-contracts done');
 
-// ---- 4-end: game over with the death reason and full stats ----
+// ---- 4-end: game over with the death reason, lesson box and full stats ----
 await page.evaluate(() => {
   const n = window.__nova;
   const s = n.state;

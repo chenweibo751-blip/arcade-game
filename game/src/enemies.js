@@ -1,206 +1,326 @@
-// NOVA RUSH — the four enemy kinds, their movement, and the wave plan.
-// Each kind is one clear shape and one behaviour, readable at a glance.
-'use strict';
-
-function NovaEnemies(settings, logic) {
-  const S = settings;
-  const list = [];
-
-  function spawn(kind, x, y, wave) {
-    const def = S.ENEMY_KINDS[kind];
-    const speedMul = logic.waveSpeed(wave);
-    const angle = Math.random() * Math.PI * 2;
-    list.push({
-      kind,
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      hp: def.hp,
-      radius: def.radius,
-      color: def.color,
-      speed: def.speed * speedMul,
-      angle,
-      spin: (Math.random() - 0.5) * 3,
-      shootTimer: 1.2 + Math.random() * 1.4,
-      flash: 0,
-      born: 0,
-    });
-  }
-
-  function spawnShard(x, y, wave) {
-    const def = S.SHARD;
-    list.push({
-      kind: 'shard',
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      hp: def.hp,
-      radius: def.radius,
-      color: def.color,
-      speed: def.speed * logic.waveSpeed(wave),
-      angle: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 6,
-      shootTimer: 0,
-      flash: 0,
-      born: 0,
-    });
-  }
-
-  // Build one wave from the logic plan, entering from random edges.
-  function spawnWave(wave, rng) {
-    const plan = logic.waveComposition(wave);
-    for (let i = 0; i < plan.count; i++) {
-      const edge = Math.floor(rng() * 4);
-      const p = logic.spawnPoint(edge, rng, S.WIDTH, S.HEIGHT);
-      spawn(plan.kinds[i], p.x, p.y, wave);
-    }
-    return plan.count;
-  }
-
-  function update(dt, player, spawnEnemyBullet, audio) {
-    for (const e of list) {
-      e.born += dt;
-      if (e.flash > 0) e.flash -= dt;
-      const dx = player.state.x - e.x;
-      const dy = player.state.y - e.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const nx = dx / dist;
-      const ny = dy / dist;
-
-      if (e.kind === 'chaser' || e.kind === 'shard') {
-        // Straight at the player, with a little wobble.
-        e.vx += (nx * e.speed - e.vx) * Math.min(1, dt * 2.2);
-        e.vy += (ny * e.speed - e.vy) * Math.min(1, dt * 2.2);
-      } else if (e.kind === 'spinner') {
-        // Circles the player, closing in slowly.
-        const tx = nx * 0.55 + -ny * 0.85;
-        const ty = ny * 0.55 + nx * 0.85;
-        e.vx += (tx * e.speed - e.vx) * Math.min(1, dt * 2.5);
-        e.vy += (ty * e.speed - e.vy) * Math.min(1, dt * 2.5);
-        e.angle += e.spin * dt;
-      } else if (e.kind === 'splitter') {
-        // Lumbers forward, slowly turning toward the player.
-        e.vx += (nx * e.speed - e.vx) * Math.min(1, dt * 1.4);
-        e.vy += (ny * e.speed - e.vy) * Math.min(1, dt * 1.4);
-        e.angle += dt * 0.8;
-      } else if (e.kind === 'stinger') {
-        // Keeps its distance and fires aimed shots.
-        const want = 260;
-        const push = dist < want ? -1 : 0.4;
-        e.vx += (nx * e.speed * push - e.vx) * Math.min(1, dt * 2);
-        e.vy += (ny * e.speed * push - e.vy) * Math.min(1, dt * 2);
-        e.angle = Math.atan2(dy, dx);
-        e.shootTimer -= dt;
-        if (e.shootTimer <= 0 && dist < 560 && e.born > 0.6) {
-          e.shootTimer = 2.0 + Math.random() * 0.8;
-          spawnEnemyBullet(e.x, e.y, nx * S.ENEMY_BULLET_SPEED, ny * S.ENEMY_BULLET_SPEED);
-          audio.enemyShoot();
-        }
-      }
-      e.x += e.vx * dt;
-      e.y += e.vy * dt;
-      // Stay inside the arena once they have entered it.
-      if (e.born > 1.5) {
-        const m = e.radius;
-        e.x = Math.max(m, Math.min(S.WIDTH - m, e.x));
-        e.y = Math.max(m + 56, Math.min(S.HEIGHT - m, e.y));
-      }
-    }
-  }
-
-  function damage(e, amount) {
-    e.hp -= amount;
-    e.flash = 0.12;
-    return e.hp <= 0;
-  }
-
-  function remove(e) {
-    const i = list.indexOf(e);
-    if (i >= 0) list.splice(i, 1);
-  }
-
-  function clear() {
-    list.length = 0;
-  }
-
-  function draw(ctx) {
-    for (const e of list) {
-      ctx.save();
-      ctx.translate(e.x, e.y);
-      ctx.shadowColor = e.color;
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.color;
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 1.5;
-      if (e.kind === 'chaser') {
-        // Arrowhead.
-        ctx.rotate(Math.atan2(e.vy, e.vx));
-        ctx.beginPath();
-        ctx.moveTo(e.radius, 0);
-        ctx.lineTo(-e.radius * 0.8, -e.radius * 0.8);
-        ctx.lineTo(-e.radius * 0.3, 0);
-        ctx.lineTo(-e.radius * 0.8, e.radius * 0.8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (e.kind === 'spinner') {
-        // Hexagon, spinning.
-        ctx.rotate(e.angle);
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          const px = Math.cos(a) * e.radius;
-          const py = Math.sin(a) * e.radius;
-          if (i === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#1a0b00';
-        ctx.beginPath();
-        ctx.arc(0, 0, e.radius * 0.35, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (e.kind === 'splitter') {
-        // Square with a pulsing core.
-        ctx.rotate(e.angle);
-        ctx.fillRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
-        ctx.strokeRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        const inner = e.radius * 0.4;
-        ctx.fillRect(-inner, -inner, inner * 2, inner * 2);
-      } else if (e.kind === 'stinger') {
-        // Diamond with a bright eye.
-        ctx.rotate(e.angle);
-        ctx.beginPath();
-        ctx.moveTo(e.radius * 1.2, 0);
-        ctx.lineTo(0, -e.radius * 0.7);
-        ctx.lineTo(-e.radius * 1.2, 0);
-        ctx.lineTo(0, e.radius * 0.7);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(e.radius * 0.4, 0, 4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Shard: small triangle.
-        ctx.rotate(e.angle);
-        ctx.beginPath();
-        ctx.moveTo(e.radius, 0);
-        ctx.lineTo(-e.radius, -e.radius * 0.8);
-        ctx.lineTo(-e.radius, e.radius * 0.8);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-  }
-
-  return { list, spawn, spawnShard, spawnWave, update, damage, remove, clear, draw };
+// NOVA RUSH — enemies. Six regular kinds with distinct movement and attack
+// patterns, plus a dreadnought boss on every fifth wave. Every kind is a
+// neon polygon with a glow; a hit flashes it white for 0.12s.
+function createEnemy(kind, x, y, wave, rand) {
+  const base = CFG.ENEMY[kind];
+  const mul = waveSpeedMul(wave);
+  return {
+    kind,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    r: base.r,
+    hp: base.hp,
+    maxHp: base.hp,
+    speed: base.speed * mul,
+    score: base.score,
+    color: base.color,
+    angle: rand() * Math.PI * 2,
+    spin: (rand() - 0.5) * 2.4,
+    fireCd: 1 + rand() * 1.4,
+    flash: 0,
+    t: 0,
+    phase: rand() * Math.PI * 2,
+    anchorX: x,
+    anchorY: y,
+    orbitR: 70 + rand() * 60,
+    dashCd: 1.4 + rand() * 1.2,
+    dashT: 0,
+    dashX: 0,
+    dashY: 0,
+  };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { NovaEnemies };
+function updateEnemy(e, dt, player, foeStore, t) {
+  e.t += dt;
+  e.flash = Math.max(0, e.flash - dt);
+  const dx = player.x - e.x;
+  const dy = player.y - e.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const nx = dx / d;
+  const ny = dy / d;
+
+  if (e.kind === 'chaser' || e.kind === 'mini') {
+    e.vx += nx * e.speed * 2.4 * dt;
+    e.vy += ny * e.speed * 2.4 * dt;
+    const sp = Math.hypot(e.vx, e.vy);
+    if (sp > e.speed) {
+      e.vx = (e.vx / sp) * e.speed;
+      e.vy = (e.vy / sp) * e.speed;
+    }
+    e.angle = Math.atan2(e.vy, e.vx);
+  } else if (e.kind === 'spinner') {
+    e.anchorX += nx * 34 * dt;
+    e.anchorY += ny * 34 * dt;
+    e.angle += e.spin * dt * 2.2;
+    e.x = e.anchorX + Math.cos(e.angle) * e.orbitR;
+    e.y = e.anchorY + Math.sin(e.angle) * e.orbitR;
+    e.vx = 0;
+    e.vy = 0;
+  } else if (e.kind === 'splitter') {
+    e.vx += nx * e.speed * 1.6 * dt;
+    e.vy += ny * e.speed * 1.6 * dt;
+    const sp = Math.hypot(e.vx, e.vy);
+    if (sp > e.speed) {
+      e.vx = (e.vx / sp) * e.speed;
+      e.vy = (e.vy / sp) * e.speed;
+    }
+    e.angle += e.spin * dt;
+  } else if (e.kind === 'spiker') {
+    // Hold ~260px and strafe, firing aimed shots.
+    const want = d < 220 ? -1 : d > 300 ? 1 : 0;
+    e.vx += (nx * want * e.speed + -ny * 0.7 * e.speed) * dt * 2;
+    e.vy += (ny * want * e.speed + nx * 0.7 * e.speed) * dt * 2;
+    const sp = Math.hypot(e.vx, e.vy);
+    if (sp > e.speed) {
+      e.vx = (e.vx / sp) * e.speed;
+      e.vy = (e.vy / sp) * e.speed;
+    }
+    e.angle = Math.atan2(dy, dx);
+    e.fireCd -= dt;
+    if (e.fireCd <= 0 && d < 620) {
+      spawnFoe(foeStore, e.x, e.y, Math.atan2(dy, dx), 300);
+      e.fireCd = 1.6 + Math.random() * 0.8;
+    }
+  } else if (e.kind === 'dasher') {
+    e.dashCd -= dt;
+    if (e.dashT > 0) {
+      e.dashT -= dt;
+      e.vx = e.dashX * 520;
+      e.vy = e.dashY * 520;
+    } else if (e.dashCd <= 0) {
+      // Telegraph: freeze and flash, then lunge next update.
+      e.flash = 0.35;
+      e.dashX = nx;
+      e.dashY = ny;
+      e.dashT = 0.35;
+      e.dashCd = 2.0 + Math.random() * 0.8;
+      e.vx = 0;
+      e.vy = 0;
+    } else {
+      e.vx += nx * e.speed * dt;
+      e.vy += ny * e.speed * dt;
+      const sp = Math.hypot(e.vx, e.vy);
+      if (sp > e.speed * 0.6) {
+        e.vx = (e.vx / sp) * e.speed * 0.6;
+        e.vy = (e.vy / sp) * e.speed * 0.6;
+      }
+    }
+    e.angle = Math.atan2(e.vy, e.vx);
+  } else if (e.kind === 'weaver') {
+    e.vx = Math.sin(e.t * 3 + e.phase) * 170;
+    e.vy = 62;
+    e.angle = Math.atan2(e.vy, e.vx);
+  }
+  if (e.kind !== 'spinner') {
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+  }
+  // Soft bounce off the arena walls.
+  if (e.x < e.r) {
+    e.x = e.r;
+    e.vx = Math.abs(e.vx);
+  }
+  if (e.x > CFG.W - e.r) {
+    e.x = CFG.W - e.r;
+    e.vx = -Math.abs(e.vx);
+  }
+  if (e.y < e.r) {
+    e.y = e.r;
+    e.vy = Math.abs(e.vy);
+  }
+  if (e.y > CFG.H - e.r) {
+    e.y = CFG.H - e.r;
+    e.vy = -Math.abs(e.vy);
+  }
+}
+
+function drawEnemy(ctx, e, t) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.shadowColor = e.color;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = '#0a0a1e';
+  ctx.strokeStyle = e.color;
+  ctx.lineWidth = 2;
+  const r = e.r;
+  ctx.beginPath();
+  if (e.kind === 'chaser' || e.kind === 'mini' || e.kind === 'dasher') {
+    ctx.rotate(e.angle);
+    ctx.moveTo(r, 0);
+    ctx.lineTo(-r * 0.8, -r * 0.75);
+    ctx.lineTo(-r * 0.35, 0);
+    ctx.lineTo(-r * 0.8, r * 0.75);
+    ctx.closePath();
+  } else if (e.kind === 'spinner') {
+    ctx.rotate(e.angle);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else if (e.kind === 'splitter') {
+    ctx.rotate(e.angle * 0.5);
+    ctx.rect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6);
+  } else if (e.kind === 'spiker') {
+    ctx.rotate(e.angle);
+    ctx.moveTo(r, 0);
+    ctx.lineTo(0, -r * 0.7);
+    ctx.lineTo(-r, 0);
+    ctx.lineTo(0, r * 0.7);
+    ctx.closePath();
+  } else if (e.kind === 'weaver') {
+    ctx.rotate(Math.sin(e.t * 2 + e.phase) * 0.5);
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(r, 0, 0, r);
+    ctx.quadraticCurveTo(-r, 0, 0, -r);
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // Core dot.
+  ctx.fillStyle = e.color;
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(2.5, r * 0.22), 0, Math.PI * 2);
+  ctx.fill();
+  // Hit flash.
+  if (e.flash > 0) {
+    ctx.globalAlpha = Math.min(1, e.flash / 0.12);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// --- Boss: the DREADNOUGHT, one per boss wave -------------------------
+function createBoss(wave, rand) {
+  const hp = bossHp(wave);
+  return {
+    kind: 'boss',
+    x: CFG.W / 2,
+    y: -80,
+    vx: 0,
+    vy: 0,
+    r: CFG.ENEMY.boss.r,
+    hp,
+    maxHp: hp,
+    speed: CFG.ENEMY.boss.speed,
+    score: CFG.ENEMY.boss.score,
+    color: CFG.ENEMY.boss.color,
+    angle: 0,
+    flash: 0,
+    t: 0,
+    phase: rand() * Math.PI * 2,
+    state: 'enter',
+    fireCd: 2,
+    radialCd: 3.4,
+    burstLeft: 0,
+    burstCd: 0,
+  };
+}
+
+function updateBoss(b, dt, player, foeStore, t) {
+  b.t += dt;
+  b.flash = Math.max(0, b.flash - dt);
+  if (b.state === 'enter') {
+    b.y += 90 * dt;
+    if (b.y >= 150) {
+      b.y = 150;
+      b.state = 'fight';
+    }
+    return;
+  }
+  // Strafe across the top on a slow sine.
+  b.x = CFG.W / 2 + Math.sin(b.t * 0.45 + b.phase) * 380;
+  b.y = 150 + Math.sin(b.t * 0.9) * 26;
+  b.angle += dt * 0.4;
+
+  // Aimed 3-round bursts.
+  b.fireCd -= dt;
+  if (b.fireCd <= 0) {
+    b.burstLeft = 3;
+    b.burstCd = 0;
+    b.fireCd = 1.9;
+  }
+  if (b.burstLeft > 0) {
+    b.burstCd -= dt;
+    if (b.burstCd <= 0) {
+      const a = Math.atan2(player.y - b.y, player.x - b.x);
+      spawnFoe(foeStore, b.x, b.y + 30, a - 0.12, 320);
+      spawnFoe(foeStore, b.x, b.y + 30, a, 320);
+      spawnFoe(foeStore, b.x, b.y + 30, a + 0.12, 320);
+      b.burstLeft--;
+      b.burstCd = 0.22;
+    }
+  }
+  // Radial ring every few seconds.
+  b.radialCd -= dt;
+  if (b.radialCd <= 0) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + b.angle;
+      spawnFoe(foeStore, b.x, b.y, a, 200);
+    }
+    b.radialCd = 3.6;
+  }
+}
+
+function drawBoss(ctx, b, t) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.shadowColor = b.color;
+  ctx.shadowBlur = 26;
+  ctx.fillStyle = '#160818';
+  ctx.strokeStyle = b.color;
+  ctx.lineWidth = 3;
+  // Rotating outer hex ring.
+  ctx.save();
+  ctx.rotate(b.angle);
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const px = Math.cos(a) * (b.r + 12);
+    const py = Math.sin(a) * (b.r + 12);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+  ctx.restore();
+  // Hull.
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const px = Math.cos(a) * b.r;
+    const py = Math.sin(a) * b.r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Core: pulsing eye.
+  const pulse = 0.7 + 0.3 * Math.sin(t * 5);
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = `rgba(255, 80, 110, ${pulse})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, 16 + pulse * 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd7e8';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  if (b.flash > 0) {
+    ctx.globalAlpha = Math.min(1, b.flash / 0.12);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}

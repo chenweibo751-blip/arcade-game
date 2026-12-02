@@ -1,76 +1,62 @@
-// NOVA RUSH — tuning constants. One place for every number the game uses,
-// so the balance can be read at a glance without hunting through the code.
-'use strict';
+// NOVA RUSH — tuning and palette. One place for every number the game uses,
+// so balance changes never touch the gameplay files.
+const CFG = {
+  W: 1280,
+  H: 800,
 
-const NOVA_SETTINGS = {
-  // Canvas the game draws on. Screenshots are 1280x800 (the gate caps the
-  // long side at 1280), so the game itself runs at exactly that size.
-  WIDTH: 1280,
-  HEIGHT: 800,
+  PLAYER_R: 14,
+  PLAYER_SPEED: 360,
+  PLAYER_ACCEL: 2800,
+  PLAYER_DRAG: 0.88,
+  FIRE_INTERVAL: 0.14,
+  FIRE_INTERVAL_RAPID: 0.07,
+  BULLET_SPEED: 760,
+  BULLET_R: 4,
+  BULLET_DAMAGE: 1,
 
-  // Player ship.
-  PLAYER_RADIUS: 16,
-  PLAYER_SPEED: 340,
-  PLAYER_FIRE_INTERVAL: 0.16,
-  PLAYER_MAX_LIVES: 3,
-  PLAYER_INVULN_SECONDS: 2.0,
-  PLAYER_THRUST: 2600,
-
-  // Bullets.
-  BULLET_SPEED: 720,
-  BULLET_RADIUS: 4,
-  BULLET_LIFE: 1.1,
-  ENEMY_BULLET_SPEED: 240,
-  ENEMY_BULLET_RADIUS: 5,
-
-  // Enemies: points, health, speed and size per kind.
-  ENEMY_KINDS: {
-    chaser:   { points: 10, hp: 1, speed: 95,  radius: 16, color: '#ff5d73' },
-    spinner:  { points: 20, hp: 1, speed: 165, radius: 14, color: '#ffb020' },
-    splitter: { points: 30, hp: 2, speed: 70,  radius: 22, color: '#b06bff' },
-    stinger:  { points: 50, hp: 2, speed: 80,  radius: 17, color: '#39d5ff' },
-  },
-  // Small shards a splitter breaks into.
-  SHARD: { points: 5, hp: 1, speed: 210, radius: 9, color: '#c99aff' },
-
-  // Waves.
-  WAVE_BASE_COUNT: 6,
-  WAVE_COUNT_STEP: 3,
-  WAVE_SPEED_STEP: 0.06,
-  WAVE_CLEAR_BONUS_PER_WAVE: 50,
-  WAVE_BANNER_SECONDS: 2.2,
-
-  // Combo: kills chained inside this window raise the multiplier.
   COMBO_WINDOW: 3.5,
-  COMBO_MAX: 8,
+  COMBO_MAX_MULT: 8,
+  COMBO_STEP: 4,
 
-  // Power-ups.
-  POWERUP_DROP_CHANCE: 0.12,
-  POWERUP_EXTRA_LIFE_CHANCE: 0.02,
-  POWERUP_FALL_SPEED: 70,
-  RAPID_SECONDS: 8,
-  SPREAD_SECONDS: 10,
+  DROP_CHANCE: 0.12,
+  LIFE_DROP_CHANCE: 0.02,
+  MAX_LIVES: 5,
+  INVINCIBLE_TIME: 2.0,
+  WAVE_CLEAR_BONUS_PER_WAVE: 50,
+  SPAWN_INTERVAL: 0.32,
+  BETWEEN_WAVES: 2.6,
 
-  // Feel.
-  SHAKE_DECAY: 26,
-  SHAKE_ON_HIT: 14,
-  SHAKE_ON_KILL: 3,
-  PARTICLE_COUNT_KILL: 26,
-  PARTICLE_COUNT_HIT: 40,
+  // Enemy base stats. Speed is multiplied by waveSpeedMul(wave).
+  ENEMY: {
+    chaser: { r: 16, hp: 1, speed: 96, score: 10, color: '#ff5d5d' },
+    spinner: { r: 15, hp: 1, speed: 150, score: 20, color: '#ffb02e' },
+    splitter: { r: 21, hp: 2, speed: 72, score: 30, color: '#7dff5e' },
+    spiker: { r: 16, hp: 2, speed: 82, score: 50, color: '#c26bff' },
+    dasher: { r: 13, hp: 1, speed: 130, score: 25, color: '#ff2fd6' },
+    weaver: { r: 15, hp: 1, speed: 135, score: 35, color: '#29f6ff' },
+    mini: { r: 9, hp: 1, speed: 180, score: 5, color: '#7dff5e' },
+    boss: { r: 66, hp: 120, speed: 46, score: 500, color: '#ff3b5c' },
+  },
 
-  // Palette.
+  POWERUPS: {
+    shield: { color: '#52ffa8', label: 'S', secs: 0 },
+    rapid: { color: '#ffb02e', label: 'R', secs: 8 },
+    spread: { color: '#c26bff', label: 'W', secs: 10 },
+    bomb: { color: '#ff3b5c', label: 'B', secs: 0 },
+    life: { color: '#ff7ab8', label: '+1', secs: 0 },
+  },
+
   COLORS: {
-    bgTop: '#0a0620',
-    bgMid: '#120a33',
-    bgBottom: '#1c0b2e',
-    grid: 'rgba(120, 90, 255, 0.10)',
-    hudText: '#eaf6ff',
-    hudDim: '#8fa8c8',
-    score: '#ffe45e',
-    combo: '#ff9d2e',
-    wave: '#7df9ff',
-    danger: '#ff5d73',
+    bgTop: '#070a24',
+    bgBottom: '#02020c',
+    grid: 'rgba(80, 120, 255, 0.05)',
+    cyan: '#29f6ff',
+    magenta: '#ff2fd6',
+    gold: '#ffd23f',
+    green: '#52ffa8',
+    red: '#ff3b5c',
+    violet: '#8b5cff',
+    white: '#f2f6ff',
+    dim: '#8b93b8',
   },
 };
-
-if (typeof module !== 'undefined' && module.exports) module.exports = { NOVA_SETTINGS };

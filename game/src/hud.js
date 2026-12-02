@@ -1,216 +1,184 @@
-// NOVA RUSH — everything drawn on top of the game: the HUD bar (lives in
-// the left corner, score at the top centre, wave at the right), the combo
-// meter, and the start / pause / game-over screens.
-'use strict';
-
-function NovaHud(settings) {
-  const S = settings;
-  const C = S.COLORS;
-
-  function drawTopBar(ctx, state) {
-    // Translucent bar so the HUD reads over any background.
-    ctx.save();
-    ctx.fillStyle = 'rgba(6, 4, 20, 0.72)';
-    ctx.fillRect(0, 0, S.WIDTH, 56);
-    ctx.strokeStyle = 'rgba(125, 249, 255, 0.30)';
-    ctx.lineWidth = 1;
+// NOVA RUSH — all HUD and screens, drawn on the canvas: the top bar
+// (score center, lives left, wave right), the combo meter, power-up timers,
+// the boss health bar, and the menu / pause / game-over screens.
+function drawTopBar(ctx, g) {
+  ctx.save();
+  ctx.textBaseline = 'alphabetic';
+  // Score, top center.
+  ctx.font = 'bold 34px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = CFG.COLORS.gold;
+  ctx.shadowColor = CFG.COLORS.gold;
+  ctx.shadowBlur = 12;
+  ctx.fillText(String(g.score).padStart(6, '0'), CFG.W / 2, 44);
+  ctx.shadowBlur = 0;
+  // Lives, top left: little ships.
+  ctx.textAlign = 'left';
+  for (let i = 0; i < g.lives; i++) {
+    const x = 30 + i * 30;
+    const y = 30;
+    ctx.fillStyle = CFG.COLORS.cyan;
     ctx.beginPath();
-    ctx.moveTo(0, 56.5);
-    ctx.lineTo(S.WIDTH, 56.5);
-    ctx.stroke();
-
-    // Lives, left corner: hearts, lost ones dimmed.
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 20px "Segoe UI", sans-serif';
-    ctx.fillStyle = C.hudText;
-    ctx.fillText('LIVES', 20, 29);
-    for (let i = 0; i < S.PLAYER_MAX_LIVES; i++) {
-      const x = 96 + i * 30;
-      const alive = i < state.lives;
-      ctx.fillStyle = alive ? '#ff5d73' : 'rgba(255, 93, 115, 0.22)';
-      drawHeart(ctx, x, 28, alive ? 10 : 9);
-    }
-    if (state.shield) {
-      ctx.fillStyle = '#7df9ff';
-      ctx.font = 'bold 13px "Segoe UI", sans-serif';
-      ctx.fillText('SHIELD', 196, 29);
-    }
-
-    // Score, top centre.
-    ctx.textAlign = 'center';
-    ctx.fillStyle = C.hudDim;
-    ctx.font = 'bold 12px "Segoe UI", sans-serif';
-    ctx.fillText('S C O R E', S.WIDTH / 2, 16);
-    ctx.fillStyle = C.score;
-    ctx.font = 'bold 30px "Segoe UI", monospace';
-    ctx.fillText(String(state.score).padStart(6, '0'), S.WIDTH / 2, 40);
-
-    // Wave, right corner.
-    ctx.textAlign = 'right';
-    ctx.fillStyle = C.hudDim;
-    ctx.font = 'bold 12px "Segoe UI", sans-serif';
-    ctx.fillText('W A V E', S.WIDTH - 20, 16);
-    ctx.fillStyle = C.wave;
-    ctx.font = 'bold 30px "Segoe UI", monospace';
-    ctx.fillText(String(state.wave).padStart(2, '0'), S.WIDTH - 20, 40);
-
-    // Wave progress: enemies left, under the wave number.
-    if (state.waveTotal > 0) {
-      const left = state.waveRemaining;
-      ctx.textAlign = 'right';
-      ctx.fillStyle = C.hudDim;
-      ctx.font = '13px "Segoe UI", sans-serif';
-      ctx.fillText(left + ' HOSTILES LEFT', S.WIDTH - 20, 66);
-    }
-    ctx.restore();
-  }
-
-  function drawHeart(ctx, x, y, s) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.beginPath();
-    ctx.moveTo(0, s * 0.9);
-    ctx.bezierCurveTo(-s * 1.4, 0, -s * 0.7, -s, 0, -s * 0.35);
-    ctx.bezierCurveTo(s * 0.7, -s, s * 1.4, 0, 0, s * 0.9);
+    ctx.moveTo(x + 10, y - 8);
+    ctx.lineTo(x - 7, y + 7);
+    ctx.lineTo(x + 10, y + 2);
+    ctx.closePath();
     ctx.fill();
-    ctx.restore();
   }
-
-  function drawCombo(ctx, state, t) {
-    if (state.chain < 2) return;
-    const mult = Math.min(state.chain, S.COMBO_MAX);
-    const frac = Math.max(0, state.comboTimer / S.COMBO_WINDOW);
-    const cx = S.WIDTH / 2;
-    const cy = 78;
-    ctx.save();
+  // Wave, top right.
+  ctx.font = 'bold 24px "Courier New", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = CFG.COLORS.white;
+  ctx.fillText('WAVE ' + Math.max(1, g.wave), CFG.W - 28, 42);
+  // Combo meter under the score.
+  if (g.combo >= 2) {
+    const mult = comboMult(g.combo);
+    ctx.font = 'bold 22px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.shadowColor = C.combo;
-    ctx.shadowBlur = 16;
-    ctx.fillStyle = C.combo;
-    ctx.font = 'bold 24px "Segoe UI", sans-serif';
-    ctx.fillText('COMBO x' + mult, cx, cy);
+    ctx.fillStyle = mult >= 6 ? '#ff7a1a' : CFG.COLORS.magenta;
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 10;
+    ctx.fillText('COMBO x' + mult + '  (' + g.combo + ')', CFG.W / 2, 74);
     ctx.shadowBlur = 0;
-    // Timer bar under the combo label.
-    ctx.fillStyle = 'rgba(255, 157, 46, 0.25)';
-    ctx.fillRect(cx - 60, cy + 8, 120, 5);
-    ctx.fillStyle = C.combo;
-    ctx.fillRect(cx - 60, cy + 8, 120 * frac, 5);
-    ctx.restore();
+    const w = 150 * (g.comboTimer / CFG.COMBO_WINDOW);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.fillRect(CFG.W / 2 - 75, 82, 150, 5);
+    ctx.fillStyle = mult >= 6 ? '#ff7a1a' : CFG.COLORS.magenta;
+    ctx.fillRect(CFG.W / 2 - 75, 82, Math.max(0, w), 5);
   }
-
-  function drawBanner(ctx, text, sub, t) {
-    ctx.save();
+  // Boss health bar.
+  if (g.boss) {
+    const bw = 420;
+    const bx = CFG.W / 2 - bw / 2;
+    const by = 96;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fillRect(bx, by, bw, 10);
+    ctx.fillStyle = CFG.COLORS.red;
+    ctx.fillRect(bx, by, bw * Math.max(0, g.boss.hp / g.boss.maxHp), 10);
+    ctx.font = 'bold 15px "Courier New", monospace';
     ctx.textAlign = 'center';
-    ctx.shadowColor = '#7df9ff';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = '#eaf6ff';
-    ctx.font = 'bold 54px "Segoe UI", sans-serif';
-    ctx.fillText(text, S.WIDTH / 2, S.HEIGHT / 2 - 30);
-    ctx.shadowBlur = 0;
-    if (sub) {
-      ctx.fillStyle = C.hudDim;
-      ctx.font = '20px "Segoe UI", sans-serif';
-      ctx.fillText(sub, S.WIDTH / 2, S.HEIGHT / 2 + 8);
-    }
-    ctx.restore();
+    ctx.fillStyle = '#ffb3c2';
+    ctx.fillText('DREADNOUGHT', CFG.W / 2, by + 28);
   }
-
-  function drawStart(ctx, best) {
-    ctx.save();
-    // Dim the arena so the title pops.
-    ctx.fillStyle = 'rgba(6, 4, 20, 0.62)';
-    ctx.fillRect(0, 0, S.WIDTH, S.HEIGHT);
-
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#7df9ff';
-    ctx.shadowBlur = 30;
-    ctx.fillStyle = '#eaf6ff';
-    ctx.font = 'bold 96px "Segoe UI", sans-serif';
-    ctx.fillText('NOVA RUSH', S.WIDTH / 2, 250);
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#ff9d2e';
-    ctx.font = 'bold 26px "Segoe UI", sans-serif';
-    ctx.fillText('— A NEON ARCADE SHOOTER —', S.WIDTH / 2, 296);
-
-    ctx.fillStyle = C.hudText;
-    ctx.font = '20px "Segoe UI", sans-serif';
-    ctx.fillText('WASD / ARROWS — fly      MOUSE — aim      HOLD CLICK / SPACE — fire', S.WIDTH / 2, 380);
-    ctx.fillText('Chain kills to raise your combo. Grab S / R / W power-ups. Survive the waves.', S.WIDTH / 2, 414);
-    ctx.fillStyle = C.hudDim;
-    ctx.font = '17px "Segoe UI", sans-serif';
-    ctx.fillText('P — pause      M — mute', S.WIDTH / 2, 452);
-
-    ctx.fillStyle = '#ffe45e';
-    ctx.font = 'bold 30px "Segoe UI", sans-serif';
-    ctx.fillText('CLICK OR PRESS ENTER TO LAUNCH', S.WIDTH / 2, 540);
-
-    if (best > 0) {
-      ctx.fillStyle = C.hudDim;
-      ctx.font = '18px "Segoe UI", sans-serif';
-      ctx.fillText('BEST SCORE  ' + String(best).padStart(6, '0'), S.WIDTH / 2, 592);
-    }
-    ctx.restore();
+  // Power-up timers, bottom left.
+  let py = CFG.H - 24;
+  ctx.font = 'bold 16px "Courier New", monospace';
+  ctx.textAlign = 'left';
+  if (g.player.spread > 0) {
+    ctx.fillStyle = CFG.COLORS.violet;
+    ctx.fillText('SPREAD ' + Math.ceil(g.player.spread) + 's', 24, py);
+    py -= 22;
   }
-
-  function drawPaused(ctx) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(6, 4, 20, 0.66)';
-    ctx.fillRect(0, 0, S.WIDTH, S.HEIGHT);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#eaf6ff';
-    ctx.font = 'bold 64px "Segoe UI", sans-serif';
-    ctx.fillText('PAUSED', S.WIDTH / 2, S.HEIGHT / 2 - 10);
-    ctx.fillStyle = C.hudDim;
-    ctx.font = '20px "Segoe UI", sans-serif';
-    ctx.fillText('Press P to resume', S.WIDTH / 2, S.HEIGHT / 2 + 34);
-    ctx.restore();
+  if (g.player.rapid > 0) {
+    ctx.fillStyle = CFG.COLORS.gold;
+    ctx.fillText('RAPID ' + Math.ceil(g.player.rapid) + 's', 24, py);
+    py -= 22;
   }
-
-  function drawGameOver(ctx, results, best) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(8, 3, 18, 0.78)';
-    ctx.fillRect(0, 0, S.WIDTH, S.HEIGHT);
-
-    ctx.textAlign = 'center';
-    ctx.shadowColor = '#ff5d73';
-    ctx.shadowBlur = 28;
-    ctx.fillStyle = '#ff8fa3';
-    ctx.font = 'bold 72px "Segoe UI", sans-serif';
-    ctx.fillText('GAME OVER', S.WIDTH / 2, 210);
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = C.hudDim;
-    ctx.font = 'bold 16px "Segoe UI", sans-serif';
-    ctx.fillText('F I N A L   S C O R E', S.WIDTH / 2, 292);
-    ctx.fillStyle = C.score;
-    ctx.font = 'bold 84px "Segoe UI", monospace';
-    ctx.fillText(String(results.score).padStart(6, '0'), S.WIDTH / 2, 380);
-
-    ctx.fillStyle = C.hudText;
-    ctx.font = '22px "Segoe UI", sans-serif';
-    ctx.fillText(
-      'WAVE ' + results.wave + '      KILLS ' + results.kills + '      BEST COMBO x' + results.bestCombo,
-      S.WIDTH / 2, 448,
-    );
-    ctx.fillStyle = C.hudDim;
-    ctx.font = '18px "Segoe UI", sans-serif';
-    ctx.fillText('BEST SCORE  ' + String(best).padStart(6, '0'), S.WIDTH / 2, 492);
-
-    ctx.fillStyle = '#ffe45e';
-    ctx.font = 'bold 26px "Segoe UI", sans-serif';
-    ctx.fillText('PRESS R TO FLY AGAIN', S.WIDTH / 2, 580);
-    ctx.restore();
+  if (g.player.shield > 0) {
+    ctx.fillStyle = CFG.COLORS.green;
+    ctx.fillText('SHIELD', 24, py);
   }
-
-  return {
-    drawTopBar,
-    drawCombo,
-    drawBanner,
-    drawStart,
-    drawPaused,
-    drawGameOver,
-  };
+  ctx.restore();
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { NovaHud };
+function drawBanner(ctx, banner) {
+  if (!banner) return;
+  const a = banner.t < 0.4 ? banner.t / 0.4 : banner.t > 1.8 ? Math.max(0, (2.4 - banner.t) / 0.6) : 1;
+  if (a <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 58px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.white;
+  ctx.shadowColor = CFG.COLORS.cyan;
+  ctx.shadowBlur = 24;
+  ctx.fillText(banner.text, CFG.W / 2, CFG.H / 2 - 20);
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 22px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.dim;
+  ctx.fillText(banner.sub, CFG.W / 2, CFG.H / 2 + 22);
+  ctx.restore();
+}
+
+function drawMenu(ctx, g, t) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  const bob = Math.sin(t * 1.4) * 8;
+  ctx.font = 'bold 92px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.cyan;
+  ctx.shadowColor = CFG.COLORS.cyan;
+  ctx.shadowBlur = 34;
+  ctx.fillText('NOVA RUSH', CFG.W / 2, 250 + bob);
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 26px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.magenta;
+  ctx.shadowColor = CFG.COLORS.magenta;
+  ctx.shadowBlur = 14;
+  ctx.fillText('— NEON ARCADE SHOOTER —', CFG.W / 2, 296 + bob);
+  ctx.shadowBlur = 0;
+  ctx.font = '20px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.white;
+  ctx.fillText('WASD / ARROWS — fly      MOUSE — aim      HOLD CLICK / SPACE — fire', CFG.W / 2, 420);
+  ctx.fillText('P — pause      M — mute      Chain kills for combos up to x8', CFG.W / 2, 452);
+  ctx.fillText('Grab S / R / W / B drops. A dreadnought hunts you every 5th wave.', CFG.W / 2, 484);
+  if (Math.floor(t * 1.6) % 2 === 0) {
+    ctx.font = 'bold 26px "Courier New", monospace';
+    ctx.fillStyle = CFG.COLORS.gold;
+    ctx.fillText('CLICK OR PRESS ENTER TO START', CFG.W / 2, 560);
+  }
+  if (g.best > 0) {
+    ctx.font = 'bold 20px "Courier New", monospace';
+    ctx.fillStyle = CFG.COLORS.dim;
+    ctx.fillText('BEST  ' + g.best, CFG.W / 2, 620);
+  }
+  ctx.restore();
+}
+
+function drawPaused(ctx) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(2, 2, 12, 0.72)';
+  ctx.fillRect(0, 0, CFG.W, CFG.H);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 64px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.white;
+  ctx.fillText('PAUSED', CFG.W / 2, CFG.H / 2);
+  ctx.font = '22px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.dim;
+  ctx.fillText('Press P or Esc to resume', CFG.W / 2, CFG.H / 2 + 44);
+  ctx.restore();
+}
+
+function drawGameOver(ctx, g) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10, 2, 8, 0.6)';
+  ctx.fillRect(0, 0, CFG.W, CFG.H);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 72px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.red;
+  ctx.shadowColor = CFG.COLORS.red;
+  ctx.shadowBlur = 26;
+  ctx.fillText('GAME OVER', CFG.W / 2, 260);
+  ctx.shadowBlur = 0;
+  ctx.font = 'bold 30px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.dim;
+  ctx.fillText('FINAL SCORE', CFG.W / 2, 330);
+  ctx.font = 'bold 84px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.gold;
+  ctx.shadowColor = CFG.COLORS.gold;
+  ctx.shadowBlur = 20;
+  ctx.fillText(String(g.score), CFG.W / 2, 420);
+  ctx.shadowBlur = 0;
+  ctx.font = '22px "Courier New", monospace';
+  ctx.fillStyle = CFG.COLORS.white;
+  ctx.fillText(
+    'WAVE ' + g.wave + '    KILLS ' + g.kills + '    MAX COMBO x' + comboMult(g.maxCombo) + '    BEST ' + g.best,
+    CFG.W / 2,
+    480
+  );
+  if (Math.floor(g.time * 1.6) % 2 === 0) {
+    ctx.font = 'bold 26px "Courier New", monospace';
+    ctx.fillStyle = CFG.COLORS.gold;
+    ctx.fillText('PRESS R OR CLICK TO FLY AGAIN', CFG.W / 2, 560);
+  }
+  ctx.restore();
+}

@@ -1,10 +1,9 @@
-// NOVA RUSH — a small seeded random generator (mulberry32), so the
-// screenshot states and the logic tests can replay the exact same numbers.
-'use strict';
-
-function novaMulberry32(seed) {
+// Deterministic randomness for NOVA RUSH: every random choice in the game
+// draws from a seeded mulberry32 stream, so a fixed seed replays the same
+// waves, drops and starfields exactly.
+function mulberry32(seed) {
   let a = seed >>> 0;
-  return function next() {
+  return function () {
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -13,16 +12,33 @@ function novaMulberry32(seed) {
   };
 }
 
-// Pick one element of an array with the given random function.
-function novaPick(rng, list) {
-  return list[Math.floor(rng() * list.length)];
+// A uniform float in [min, max).
+function randRange(rand, min, max) {
+  return min + rand() * (max - min);
 }
 
-// A number in [min, max) from the given random function.
-function novaRange(rng, min, max) {
-  return min + rng() * (max - min);
+// A uniform integer in [min, max] inclusive.
+function randInt(rand, min, max) {
+  return min + Math.floor(rand() * (max - min + 1));
 }
 
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { novaMulberry32, novaPick, novaRange };
+// One element of arr, uniformly.
+function randPick(rand, arr) {
+  return arr[Math.floor(rand() * arr.length)];
+}
+
+// A weighted pick: entries are [value, weight].
+function randWeighted(rand, entries) {
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  let roll = rand() * total;
+  for (const [v, w] of entries) {
+    roll -= w;
+    if (roll <= 0) return v;
+  }
+  return entries[entries.length - 1][0];
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { mulberry32, randRange, randInt, randPick, randWeighted };
 }

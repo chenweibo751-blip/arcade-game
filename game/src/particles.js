@@ -1,82 +1,83 @@
-// NOVA RUSH — particles and floating score text: the juice that makes a
-// kill feel like one. Short-lived, capped, and drawn additively.
-'use strict';
-
-function NovaParticles() {
-  const sparks = [];
-  const popups = [];
-
-  function burst(x, y, color, count, speed) {
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = (0.3 + Math.random() * 0.7) * (speed || 260);
-      sparks.push({
-        x, y,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        life: 0.45 + Math.random() * 0.35,
-        max: 0.8,
-        size: 1.5 + Math.random() * 2.5,
-        color,
-      });
-    }
-    if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
-  }
-
-  function popup(x, y, text, color, big) {
-    popups.push({ x, y, text, color, life: 0.9, big: !!big });
-    if (popups.length > 40) popups.shift();
-  }
-
-  function update(dt) {
-    for (const p of sparks) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= Math.pow(0.1, dt);
-      p.vy *= Math.pow(0.1, dt);
-      p.life -= dt;
-    }
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      if (sparks[i].life <= 0) sparks.splice(i, 1);
-    }
-    for (const p of popups) {
-      p.y -= 46 * dt;
-      p.life -= dt;
-    }
-    for (let i = popups.length - 1; i >= 0; i--) {
-      if (popups[i].life <= 0) popups.splice(i, 1);
-    }
-  }
-
-  function clear() {
-    sparks.length = 0;
-    popups.length = 0;
-  }
-
-  function draw(ctx) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of sparks) {
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    for (const p of popups) {
-      ctx.globalAlpha = Math.min(1, p.life / 0.5);
-      ctx.font = p.big ? 'bold 26px "Segoe UI", sans-serif' : 'bold 17px "Segoe UI", sans-serif';
-      ctx.fillStyle = p.color;
-      ctx.fillText(p.text, p.x, p.y);
-    }
-    ctx.restore();
-  }
-
-  return { burst, popup, update, clear, draw, sparks, popups };
+// NOVA RUSH — particles: explosion sparks, expanding shockwave rings and
+// floating score text. All additive, all short-lived, all cheap.
+function createParticles() {
+  return { sparks: [], rings: [], texts: [] };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { NovaParticles };
+function burst(p, x, y, color, n, power) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = (0.35 + Math.random() * 0.65) * power;
+    p.sparks.push({
+      x,
+      y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 0.45 + Math.random() * 0.5,
+      maxLife: 0.95,
+      size: 1.5 + Math.random() * 3,
+      color,
+    });
+  }
+}
+
+function ring(p, x, y, color, maxR) {
+  p.rings.push({ x, y, color, r: 6, maxR: maxR || 90, life: 0.45, maxLife: 0.45 });
+}
+
+function floatText(p, x, y, str, color, size) {
+  p.texts.push({ x, y, str, color, size: size || 18, life: 1.0, maxLife: 1.0 });
+}
+
+function updateParticles(p, dt) {
+  for (const s of p.sparks) {
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.vx *= 0.96;
+    s.vy *= 0.96;
+    s.life -= dt;
+  }
+  for (const r of p.rings) {
+    r.r += (r.maxR / r.maxLife) * dt * 2.4;
+    r.life -= dt;
+  }
+  for (const t of p.texts) {
+    t.y -= 46 * dt;
+    t.life -= dt;
+  }
+  p.sparks = p.sparks.filter((s) => s.life > 0);
+  p.rings = p.rings.filter((r) => r.life > 0);
+  p.texts = p.texts.filter((t) => t.life > 0);
+}
+
+function drawParticles(ctx, p) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of p.sparks) {
+    ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const r of p.rings) {
+    ctx.globalAlpha = Math.max(0, r.life / r.maxLife) * 0.9;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+  for (const t of p.texts) {
+    ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+    ctx.font = `bold ${t.size}px "Courier New", monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = t.color;
+    ctx.shadowColor = t.color;
+    ctx.shadowBlur = 8;
+    ctx.fillText(t.str, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+}

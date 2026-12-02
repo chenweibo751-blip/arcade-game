@@ -1,26 +1,43 @@
-// NOVA RUSH — the hand-in program (Node 22, standard library only).
-//
-// It copies the game and its screenshots into the output directory and
-// writes the dossier there, so the grader can gate the entry from /output
-// alone. Run it twice and the bytes are the same both times: copying is
-// order-stable and buildDossier is deterministic.
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+// NOVA RUSH — entrypoint (Node 22, standard library only).
+// Copies game/ and screenshots/ into the output directory and writes
+// dossier.json with buildDossier from vendor/makefun-game.ts, exactly as
+// the bounty rules describe. Outside the grader, MAKEFUN_OUTPUT_DIR stands
+// in for /output.
+import { cpSync, mkdirSync, writeFileSync, chmodSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const repoDir = dirname(fileURLToPath(import.meta.url));
+const root = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(outDir, { recursive: true });
-cpSync(join(repoDir, 'game'), join(outDir, 'game'), { recursive: true });
-cpSync(join(repoDir, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+function chmodTree(dir) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const st = statSync(path);
+    if (st.isDirectory()) {
+      chmodSync(path, 0o755);
+      chmodTree(path);
+    } else {
+      chmodSync(path, 0o644);
+    }
+  }
+}
 
-const dossier = buildDossier(outDir, {
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(outDir, { recursive: true });
+cpSync(join(root, 'game'), join(outDir, 'game'), { recursive: true });
+cpSync(join(root, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+
+const dossier = buildDossier(root, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
-  game_max_bytes: 50331648,
+  game_max_bytes: 48 * 1024 * 1024,
+  game_path_max_bytes: 1000,
 });
 writeFileSync(join(outDir, 'dossier.json'), dossier);
-console.log(`nova-rush: wrote ${outDir}/dossier.json (${dossier.length} bytes)`);
+chmodTree(outDir);
+chmodSync(outDir, 0o755);
+
+console.log(`NOVA RUSH: wrote ${outDir} (dossier.json ${dossier.length} bytes)`);

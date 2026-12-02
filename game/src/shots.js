@@ -1,130 +1,92 @@
-// NOVA RUSH — deterministic screenshot states for window.__shot().
-// Each one puts the game in a fixed, readable state and freezes it, so a
-// screenshot taken from it is the same every time. Used by the screenshot
-// script only; the game itself never calls these during play.
-'use strict';
+// NOVA RUSH — deterministic screenshot hooks. The screenshot script calls
+// one of these to put the real game into a fixed state, then captures the
+// canvas: menu, a busy boss-wave firefight, and the game-over screen. Every
+// placement draws from a seeded stream, so the same call always stages the
+// same frame.
+window.__shot = {
+  menu(g) {
+    g.state = 'menu';
+    g.enemies = [];
+    g.boss = null;
+    g.bullets = createBulletStore();
+    g.particles = createParticles();
+    g.powerups = createPowerups();
+    g.player = createPlayer();
+    g.score = 0;
+    g.lives = 3;
+    g.wave = 0;
+    g.combo = 0;
+    g.banner = null;
+  },
 
-function NovaShots(game, settings) {
-  const S = settings;
-  const st = game.state;
-  const p = game.player.state;
-
-  function freeze(time) {
-    st.frozen = true;
-    st.time = time;
-    st.shake = 0;
-    st.bannerTimer = 0;
-  }
-
-  function clearField() {
-    game.enemies.clear();
-    game.bullets.clear();
-    game.particles.clear();
-    game.powerups.clear();
-  }
-
-  function placeEnemies() {
-    // A busy mid-fight arena: every kind on screen at once.
-    const spots = [
-      ['chaser', 300, 220], ['chaser', 980, 200], ['chaser', 820, 620],
-      ['chaser', 420, 640], ['chaser', 1120, 430], ['chaser', 180, 470],
-      ['chaser', 330, 700], ['chaser', 1060, 700],
-      ['spinner', 700, 260], ['spinner', 480, 300], ['spinner', 940, 480],
-      ['splitter', 620, 330], ['splitter', 1080, 300],
-      ['stinger', 240, 300], ['stinger', 1020, 620],
-    ];
-    for (const [kind, x, y] of spots) {
-      game.enemies.spawn(kind, x, y, 4);
+  combat(g) {
+    const rand = mulberry32(1337);
+    g.state = 'playing';
+    g.score = 18230;
+    g.lives = 3;
+    g.wave = 5;
+    g.kills = 87;
+    g.combo = 8;
+    g.comboTimer = 2.8;
+    g.maxCombo = 8;
+    g.banner = null;
+    g.player = createPlayer();
+    g.player.x = 640;
+    g.player.y = 560;
+    g.player.angle = -Math.PI / 2;
+    g.enemies = [];
+    g.bullets = createBulletStore();
+    g.particles = createParticles();
+    g.powerups = createPowerups();
+    g.spawnQueue = [];
+    // The dreadnought, mid-fight, plus a mixed escort.
+    g.boss = createBoss(5, rand);
+    g.boss.state = 'fight';
+    g.boss.x = 640;
+    g.boss.y = 150;
+    const kinds = ['chaser', 'spinner', 'splitter', 'spiker', 'dasher', 'weaver', 'chaser', 'spinner', 'dasher', 'weaver'];
+    for (const kind of kinds) {
+      const e = createEnemy(kind, 120 + rand() * 1040, 220 + rand() * 320, 5, rand);
+      g.enemies.push(e);
     }
-    game.enemies.spawnShard(560, 420, 4);
-    game.enemies.spawnShard(760, 420, 4);
-    for (const e of game.enemies.list) {
-      e.born = 2; // fully inside the arena, clamped
-      e.vx = 0;
-      e.vy = 0;
-      if (e.kind === 'spinner') e.angle = 0.6;
-      if (e.kind === 'splitter') e.angle = 0.3;
-      if (e.kind === 'stinger') e.angle = Math.PI * 0.85;
+    // Player bolts mid-flight.
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI / 2 + (rand() - 0.5) * 0.9;
+      spawnMine(g.bullets, 420 + rand() * 440, 300 + rand() * 260, a, CFG.BULLET_SPEED);
     }
-  }
-
-  function placeBullets() {
-    // A fan of player fire heading up-right, and two enemy shots inbound.
-    for (let i = 0; i < 5; i++) {
-      const a = -0.9 + i * 0.14;
-      game.bullets.spawnPlayer(
-        p.x + Math.cos(a) * 40 + i * 26,
-        p.y + Math.sin(a) * 40 - i * 8,
-        Math.cos(a) * S.BULLET_SPEED,
-        Math.sin(a) * S.BULLET_SPEED,
-      );
+    // Enemy orbs closing in.
+    for (let i = 0; i < 12; i++) {
+      const a = rand() * Math.PI * 2;
+      spawnFoe(g.bullets, 200 + rand() * 880, 180 + rand() * 320, a, 260);
     }
-    game.bullets.spawnEnemy(300, 320, 120, 130);
-    game.bullets.spawnEnemy(980, 580, -140, -90);
-  }
+    // Explosions and floating scores.
+    burst(g.particles, 420, 300, '#ff5d5d', 26, 320);
+    burst(g.particles, 860, 380, '#ffb02e', 22, 280);
+    ring(g.particles, 420, 300, '#ff5d5d', 110);
+    ring(g.particles, 860, 380, '#ffb02e', 90);
+    floatText(g.particles, 420, 270, '+500', CFG.COLORS.gold, 22);
+    floatText(g.particles, 860, 350, '+160', CFG.COLORS.gold, 20);
+    floatText(g.particles, 640, 480, 'COMBO x8', CFG.COLORS.magenta, 26);
+    // Two drops drifting down.
+    dropPowerup(g.powerups.list, 520, 420, 'spread');
+    dropPowerup(g.powerups.list, 760, 470, 'bomb');
+  },
 
-  const shots = {
-    start() {
-      clearField();
-      game.player.reset();
-      st.mode = 'menu';
-      st.score = 0;
-      st.wave = 0;
-      st.chain = 0;
-      freeze(8.0);
-    },
-
-    play() {
-      clearField();
-      game.player.reset();
-      p.x = 640;
-      p.y = 560;
-      p.vx = 0;
-      p.vy = 0;
-      p.angle = -0.7;
-      p.lives = 2;
-      p.invuln = 0;
-      st.mode = 'playing';
-      st.score = 12480;
-      st.wave = 4;
-      st.waveRemaining = 9;
-      st.waveTotal = 18;
-      st.chain = 6;
-      st.comboTimer = S.COMBO_WINDOW;
-      st.kills = 57;
-      st.bestCombo = 6;
-      placeEnemies();
-      placeBullets();
-      game.particles.burst(700, 260, '#ffb020', 22, 240);
-      game.particles.burst(620, 330, '#b06bff', 22, 240);
-      game.particles.popup(700, 230, '+160', '#ffe45e', true);
-      game.particles.popup(480, 270, '+40', '#ffe45e', false);
-      game.powerups.list.push({
-        key: 'rapid', label: 'R', color: '#ffe45e', name: 'RAPID FIRE',
-        x: 900, y: 300, vy: S.POWERUP_FALL_SPEED, bob: 0.4, life: 9,
-      });
-      freeze(12.5);
-    },
-
-    end() {
-      clearField();
-      game.player.reset();
-      p.x = 640;
-      p.y = 480;
-      p.lives = 0;
-      st.score = 24860;
-      st.wave = 7;
-      st.kills = 143;
-      st.bestCombo = 8;
-      st.chain = 0;
-      game.gameOver();
-      st.waveRemaining = 0;
-      st.waveTotal = 0;
-      freeze(20.0);
-    },
-  };
-
-  return shots;
-}
-
-if (typeof module !== 'undefined' && module.exports) module.exports = { NovaShots };
+  over(g) {
+    g.state = 'over';
+    g.score = 18230;
+    g.lives = 0;
+    g.wave = 5;
+    g.kills = 87;
+    g.maxCombo = 8;
+    g.best = 18230;
+    g.enemies = [];
+    g.boss = null;
+    g.bullets = createBulletStore();
+    g.powerups = createPowerups();
+    g.player = createPlayer();
+    g.player.alive = false;
+    burst(g.particles, 640, 560, CFG.COLORS.cyan, 30, 300);
+    ring(g.particles, 640, 560, CFG.COLORS.cyan, 130);
+  },
+};

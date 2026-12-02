@@ -1,37 +1,53 @@
-// NOVA RUSH — entrypoint (Node 22, standard library only).
-// Copies game/ and screenshots/ into the output directory and writes
-// dossier.json with buildDossier from vendor/makefun-game.ts, exactly as
-// the bounty rules describe. Outside the grader, MAKEFUN_OUTPUT_DIR stands
-// in for /output.
-//
-// The grader runs this as an unprivileged user (65534) with /bot read-only,
-// cwd / and a pre-created /output: the program must never remove /output
-// itself (deleting it needs write permission on /, which that user does
-// not have) nor chmod it (it is not ours). It only clears /output's
-// contents, then copies and writes.
-import { cpSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+// NOVA RUSH v3 — entrypoint: hands the game in.
+// Copies game/ and screenshots/ from this repository into the output
+// directory and writes dossier.json with buildDossier from the kit library.
+// The output directory itself is never removed or re-permissioned: only the
+// entries inside it are cleared, one by one. Every path comes from
+// import.meta.url, never from the working directory.
+import { chmodSync, cpSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 
-const root = dirname(fileURLToPath(import.meta.url));
+const repoRoot = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-mkdirSync(outDir, { recursive: true });
-// Clear /output's contents, never /output itself.
-for (const name of readdirSync(outDir)) {
-  rmSync(join(outDir, name), { recursive: true, force: true });
+function clearContents(dir) {
+  mkdirSync(dir, { recursive: true });
+  for (const entry of readdirSync(dir)) {
+    rmSync(join(dir, entry), { recursive: true, force: true });
+  }
 }
-cpSync(join(root, 'game'), join(outDir, 'game'), { recursive: true });
-cpSync(join(root, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 
-const dossier = buildDossier(outDir, {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 48 * 1024 * 1024,
-  game_path_max_bytes: 1000,
-});
-writeFileSync(join(outDir, 'dossier.json'), dossier);
+// The repo copy can be read-only (the grader mounts it that way), and cp
+// preserves the source modes — so a second run could not clear the first
+// run's read-only copy. Make the copied entries writable. This only ever
+// touches entries INSIDE the output directory, never the directory itself.
+function makeWritable(dir) {
+  chmodSync(dir, 0o755);
+  for (const entry of readdirSync(dir)) {
+    const p = join(dir, entry);
+    if (lstatSync(p).isDirectory()) {
+      makeWritable(p);
+    } else {
+      chmodSync(p, 0o644);
+    }
+  }
+}
 
-console.log(`NOVA RUSH: wrote ${outDir} (dossier.json ${dossier.length} bytes)`);
+function handIn() {
+  clearContents(outDir);
+  cpSync(join(repoRoot, 'game'), join(outDir, 'game'), { recursive: true });
+  cpSync(join(repoRoot, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+  makeWritable(join(outDir, 'game'));
+  makeWritable(join(outDir, 'screenshots'));
+  const dossier = buildDossier(outDir, {
+    text_max_bytes: 163840,
+    screenshots: { max: 4, max_bytes: 262144 },
+    game_max_files: 993,
+    game_max_bytes: 50331648,
+  });
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+}
+
+handIn();

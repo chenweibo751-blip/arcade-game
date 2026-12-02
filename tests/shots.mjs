@@ -21,7 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GAME_DIR = path.join(ROOT, 'game');
 const SHOTS_DIR = path.join(ROOT, 'screenshots');
 fs.mkdirSync(SHOTS_DIR, { recursive: true });
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -49,6 +49,9 @@ page.on('console', (m) => {
 
 await page.goto(`http://127.0.0.1:${port}/index.html`);
 await page.waitForFunction(() => window.__nova !== undefined, null, { timeout: 10000 });
+// v5: wait for the hand-painted sprites (or their failure) so the shots
+// show the real art, never the vector fallback.
+await page.waitForFunction(() => window.__spritesReady === true, null, { timeout: 15000 });
 const canvas = await page.$('#game');
 // Hide the page-level hint div for capture only (see header note): it
 // bleeds into the canvas element screenshot and renders cut mid-glyph.

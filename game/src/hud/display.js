@@ -7,18 +7,47 @@ import { frontX, frontPercent, stormWarningIn, STORM_BAND } from '../arena/storm
 import { codexEntries } from '../codex/almanac.js';
 import { ENEMY_TYPES } from '../enemies/types.js';
 import { drawFx } from '../fx/particles.js';
+import { sprites } from '../render/sprites.js';
 
 function pad(n, w) {
   return String(n).padStart(w, '0');
 }
 
 export function drawBackground(ctx, state, t) {
-  const g = ctx.createLinearGradient(0, 0, 0, 800);
-  g.addColorStop(0, '#070b1e');
-  g.addColorStop(0.6, '#0d1233');
-  g.addColorStop(1, '#12082b');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 1280, 800);
+  // v5: a hand-painted nebula backdrop. The old gradient + washes are the
+  // fallback if the image did not load; stars and the faint grid always
+  // draw on top so the arena still reads as a place, not a poster.
+  const bg = sprites.img('background');
+  if (bg) {
+    ctx.drawImage(bg, 0, 0, 1280, 800);
+  } else {
+    const g = ctx.createLinearGradient(0, 0, 0, 800);
+    g.addColorStop(0, '#070b1e');
+    g.addColorStop(0.6, '#0d1233');
+    g.addColorStop(1, '#12082b');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 1280, 800);
+    const neb = ctx.createRadialGradient(980, 180, 20, 980, 180, 420);
+    neb.addColorStop(0, 'rgba(120, 60, 200, 0.28)');
+    neb.addColorStop(1, 'rgba(120, 60, 200, 0)');
+    ctx.fillStyle = neb;
+    ctx.fillRect(560, 0, 720, 600);
+    const neb2 = ctx.createRadialGradient(220, 640, 20, 220, 640, 380);
+    neb2.addColorStop(0, 'rgba(20, 120, 160, 0.22)');
+    neb2.addColorStop(1, 'rgba(20, 120, 160, 0)');
+    ctx.fillStyle = neb2;
+    ctx.fillRect(0, 260, 600, 540);
+    const neb3 = ctx.createRadialGradient(300, 140, 20, 300, 140, 420);
+    neb3.addColorStop(0, 'rgba(255, 93, 143, 0.16)');
+    neb3.addColorStop(1, 'rgba(255, 93, 143, 0)');
+    ctx.fillStyle = neb3;
+    ctx.fillRect(0, 0, 720, 560);
+    const neb4 = ctx.createRadialGradient(1150, 700, 20, 1150, 700, 420);
+    neb4.addColorStop(0, 'rgba(255, 176, 46, 0.14)');
+    neb4.addColorStop(1, 'rgba(255, 176, 46, 0)');
+    ctx.fillStyle = neb4;
+    ctx.fillRect(730, 280, 550, 520);
+  }
   for (const s of state.stars) {
     const tw = 0.5 + 0.5 * Math.sin(t * s.tw + s.ph);
     ctx.globalAlpha = 0.25 + 0.55 * tw;
@@ -26,27 +55,6 @@ export function drawBackground(ctx, state, t) {
     ctx.fillRect(s.x, s.y, s.r, s.r);
   }
   ctx.globalAlpha = 1;
-  // Nebula wash: four coloured clouds so no corner of the arena is bare black.
-  const neb = ctx.createRadialGradient(980, 180, 20, 980, 180, 420);
-  neb.addColorStop(0, 'rgba(120, 60, 200, 0.28)');
-  neb.addColorStop(1, 'rgba(120, 60, 200, 0)');
-  ctx.fillStyle = neb;
-  ctx.fillRect(560, 0, 720, 600);
-  const neb2 = ctx.createRadialGradient(220, 640, 20, 220, 640, 380);
-  neb2.addColorStop(0, 'rgba(20, 120, 160, 0.22)');
-  neb2.addColorStop(1, 'rgba(20, 120, 160, 0)');
-  ctx.fillStyle = neb2;
-  ctx.fillRect(0, 260, 600, 540);
-  const neb3 = ctx.createRadialGradient(300, 140, 20, 300, 140, 420);
-  neb3.addColorStop(0, 'rgba(255, 93, 143, 0.16)');
-  neb3.addColorStop(1, 'rgba(255, 93, 143, 0)');
-  ctx.fillStyle = neb3;
-  ctx.fillRect(0, 0, 720, 560);
-  const neb4 = ctx.createRadialGradient(1150, 700, 20, 1150, 700, 420);
-  neb4.addColorStop(0, 'rgba(255, 176, 46, 0.14)');
-  neb4.addColorStop(1, 'rgba(255, 176, 46, 0)');
-  ctx.fillStyle = neb4;
-  ctx.fillRect(730, 280, 550, 520);
   // Faint grid so empty space still reads as a place, not a void.
   ctx.strokeStyle = 'rgba(55, 230, 255, 0.045)';
   ctx.lineWidth = 1;
@@ -109,28 +117,38 @@ function drawShip(ctx, state) {
   ctx.arc(0, 0, 34, 0, Math.PI * 2);
   ctx.stroke();
   ctx.rotate(ship.angle);
-  ctx.shadowColor = glow;
-  ctx.shadowBlur = 26;
-  ctx.fillStyle = glow;
-  // Drawn 1.7x life-size: the ship is the thing the eye must find first.
-  // Collision radius is untouched (run.js) — this is render only.
-  ctx.scale(1.7, 1.7);
-  ctx.beginPath();
-  ctx.moveTo(18, 0);
-  ctx.lineTo(-12, -11);
-  ctx.lineTo(-6, 0);
-  ctx.lineTo(-12, 11);
-  ctx.closePath();
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(4, 0, 3.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#071018';
-  ctx.beginPath();
-  ctx.arc(2, 0, 5, 0, Math.PI * 2);
-  ctx.fill();
+  const sprite = sprites.img('ship');
+  if (sprite) {
+    // Hand-painted hero ship, drawn ~110px wide so the eye finds it
+    // first. Collision radius is untouched (run.js) — render only.
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 26;
+    ctx.drawImage(sprite, -55, -35, 110, 70);
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = glow;
+    // Drawn 1.7x life-size: the ship is the thing the eye must find first.
+    // Collision radius is untouched (run.js) — this is render only.
+    ctx.scale(1.7, 1.7);
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(-12, -11);
+    ctx.lineTo(-6, 0);
+    ctx.lineTo(-12, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(4, 0, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#071018';
+    ctx.beginPath();
+    ctx.arc(2, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
   if (ship.shieldUp) {
     ctx.strokeStyle = 'rgba(55, 230, 255, 0.85)';
@@ -140,13 +158,18 @@ function drawShip(ctx, state) {
     ctx.stroke();
   }
   if (ship.boosting) {
+    // Boost flame trails behind the ship, along its facing angle.
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
     ctx.fillStyle = '#ffb02e';
     ctx.beginPath();
-    ctx.moveTo(ship.x - 22, ship.y - 9);
-    ctx.lineTo(ship.x - 48 - Math.random() * 14, ship.y);
-    ctx.lineTo(ship.x - 22, ship.y + 9);
+    ctx.moveTo(-52, -8);
+    ctx.lineTo(-78 - Math.random() * 14, 0);
+    ctx.lineTo(-52, 8);
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
   }
 }
 
@@ -171,6 +194,30 @@ function drawEyes(ctx, r, spots) {
 // angle. Used by the game view and by the icon cards on the menu/codex, so
 // the card art is the real sprite, not a second drawing.
 function paintEnemy(ctx, type, r, color, t, aim, flash) {
+  // v5: hand-painted sprite when it has loaded. Rotation matches the old
+  // vector behaviour exactly (dasher faces its velocity, dreadnought
+  // spins slowly, the rest stay upright), and the dasher's white flash
+  // telegraph is kept so the charge warning still reads.
+  const sprite = sprites.img(type);
+  if (sprite) {
+    ctx.save();
+    if (type === 'dasher') ctx.rotate(aim);
+    else if (type === 'dreadnought') ctx.rotate(t * 0.4);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    const size = r * 2.6;
+    ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+    ctx.restore();
+    if (type === 'dasher' && flash) {
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    return;
+  }
   ctx.save();
   ctx.shadowColor = color;
   ctx.shadowBlur = 12;

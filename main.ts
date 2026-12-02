@@ -3,7 +3,13 @@
 // dossier.json with buildDossier from vendor/makefun-game.ts, exactly as
 // the bounty rules describe. Outside the grader, MAKEFUN_OUTPUT_DIR stands
 // in for /output.
-import { cpSync, mkdirSync, writeFileSync, chmodSync, rmSync, readdirSync, statSync } from 'node:fs';
+//
+// The grader runs this as an unprivileged user (65534) with /bot read-only,
+// cwd / and a pre-created /output: the program must never remove /output
+// itself (deleting it needs write permission on /, which that user does
+// not have) nor chmod it (it is not ours). It only clears /output's
+// contents, then copies and writes.
+import { cpSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -11,25 +17,15 @@ import { buildDossier } from './vendor/makefun-game.ts';
 const root = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-function chmodTree(dir) {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    const st = statSync(path);
-    if (st.isDirectory()) {
-      chmodSync(path, 0o755);
-      chmodTree(path);
-    } else {
-      chmodSync(path, 0o644);
-    }
-  }
-}
-
-rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
+// Clear /output's contents, never /output itself.
+for (const name of readdirSync(outDir)) {
+  rmSync(join(outDir, name), { recursive: true, force: true });
+}
 cpSync(join(root, 'game'), join(outDir, 'game'), { recursive: true });
 cpSync(join(root, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 
-const dossier = buildDossier(root, {
+const dossier = buildDossier(outDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -37,7 +33,5 @@ const dossier = buildDossier(root, {
   game_path_max_bytes: 1000,
 });
 writeFileSync(join(outDir, 'dossier.json'), dossier);
-chmodTree(outDir);
-chmodSync(outDir, 0o755);
 
 console.log(`NOVA RUSH: wrote ${outDir} (dossier.json ${dossier.length} bytes)`);
